@@ -6,6 +6,8 @@ import {
   validateGameData,
   validateMagicItems,
   validateSeasons,
+  validateEquipment,
+  type Equipment,
   type GameData,
   type GameDataFile,
   type GameEvent,
@@ -18,6 +20,8 @@ export interface Files {
   items: unknown;
   events: unknown;
   seasons: unknown;
+  /** Hero equipment; the planner does not use it. */
+  equipment?: unknown;
 }
 
 export interface Context {
@@ -25,6 +29,7 @@ export interface Context {
   items: MagicItem[];
   events: GameEvent[];
   seasons: SeasonsFile;
+  equipment: Equipment[];
 }
 
 function must<T>(name: string, r: { ok: true; value: T } | { ok: false; errors: unknown }): T {
@@ -42,5 +47,7 @@ export function makeContext(files: Files): Context {
     "seasons.json",
     validateSeasons(files.seasons, new Set(items.map((i) => i.id))),
   );
-  return { gd, items, events, seasons };
+  const equipment =
+    files.equipment === undefined ? [] : must("equipment.json", validateEquipment(files.equipment));
+  return { gd, items, events, seasons, equipment };
 }

@@ -220,3 +220,50 @@ export interface SeasonsFile {
   source: string;
   note?: string;
 }
+
+// --- Hero equipment -------------------------------------------------------------------------
+
+export const ORES = ["shiny", "glowy", "starry"] as const;
+export type Ore = (typeof ORES)[number];
+
+export interface EquipmentLevel {
+  level: number;
+  /** Ore to reach this level from the one below; zero for level 1. */
+  ore: Record<Ore, number>;
+  /** Blacksmith level this level needs. */
+  blacksmith: number;
+  /** Town Hall this level needs. */
+  townHall: number;
+}
+
+export interface Equipment {
+  id: number;
+  name: string;
+  hero: string;
+  rarity: "common" | "epic";
+  levels: EquipmentLevel[];
+}
+
+/** The order of the numbers in each stored level row. */
+export const EQUIPMENT_COLUMNS = [
+  "level",
+  "shiny",
+  "glowy",
+  "starry",
+  "blacksmith",
+  "townHall",
+] as const;
+
+/** equipment.json as stored: each level is a row of `columns`, to keep the file small. */
+export interface EquipmentFile {
+  version: string;
+  sources: Record<string, string>;
+  columns: string[];
+  equipment: {
+    id: number;
+    name: string;
+    hero: string;
+    rarity: "common" | "epic";
+    levels: number[][];
+  }[];
+}

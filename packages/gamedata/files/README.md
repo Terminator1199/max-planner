@@ -31,8 +31,11 @@ What the build does, beyond renaming fields:
   is a gate on that hall.
 - B.O.B's Hut has the `extraBuilder` role: it adds a home builder but is earned in the Builder Base.
 - Left out: Builder Base, super and event troops and spells (not researched), the Crafting
-  Station's modules, guardians, hero equipment and supercharges.
+  Station's modules, guardians and supercharges (hero equipment has its own file, below).
 - Squads are researched in the Laboratory like troops, unlocked by the Squad Barracks.
+- `equipment.json` comes from ClashKing's `equipment.json` at the same commit. Each level
+  lists the ore to reach it from the level below (ClashKing lists it on the level below), and
+  the Blacksmith and Town Hall that level needs. Legendary equipment is not in that snapshot.
 - ClashKing has no storage capacities, so `storage` is empty and no step waits on a storage.
 
 `fixtures/gamedata/sample.json` stays for tests: small, hand-made, `"synthetic": true`.

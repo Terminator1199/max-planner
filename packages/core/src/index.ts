@@ -1,4 +1,4 @@
-export type { Instance, Village, WallCount, HelperState } from "./types.ts";
+export type { Instance, Village, WallCount, HelperState, EquipmentState } from "./types.ts";
 export {
   parseExport,
   formatDuration,
@@ -18,6 +18,7 @@ export {
   type Bottleneck,
   type LowerBound,
   type RemainingWork,
+  type Excluded,
   type Step,
   type Totals,
   type Unplannable,
@@ -105,3 +106,4 @@ export {
 } from "./boost/gems.ts";
 export { progress, type Progress } from "./calc/progress.ts";
 export { compareVillages, type Comparison, type EntityChange } from "./compare/compare.ts";
+export { oresBetween, sumOres, type OreNeed } from "./equipment/ores.ts";

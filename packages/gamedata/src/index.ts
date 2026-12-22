@@ -7,5 +7,6 @@ export {
   validateMagicItems,
   validateEvents,
   validateSeasons,
+  validateEquipment,
 } from "./validate.ts";
 export { createGameData, type GameData } from "./gamedata.ts";

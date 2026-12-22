@@ -9,7 +9,9 @@ export type SectionUse =
   | "plan"
   /** Rows describe the Builder's Apprentice, Lab Assistant and similar helpers. */
   | "helpers"
-  /** Known but outside v1: Builder Base, cosmetics, obstacles, hero equipment. */
+  /** Rows give each piece of hero equipment's level. */
+  | "equipment"
+  /** Known but outside v1: Builder Base, cosmetics, obstacles. */
   | "ignore";
 
 export interface SectionInfo {
@@ -33,7 +35,7 @@ export const SECTIONS: Readonly<Record<string, SectionInfo>> = {
   // Active potions (lab_boost, builder_boost: seconds left) and the Clock Tower cooldown.
   // An object, not a list; the scheduler could start from these later.
   boosts: { use: "ignore", confirmed: true },
-  equipment: { use: "ignore", confirmed: true },
+  equipment: { use: "equipment", confirmed: true },
   decos: { use: "ignore", confirmed: true },
   obstacles: { use: "ignore", confirmed: true },
   // Lists of ids, not rows.

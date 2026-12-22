@@ -14,6 +14,10 @@ What it does:
   game's price of time, and the time they save.
 - Announced events such as Hammer Jam applied to the plan; estimated ones can be switched on.
 - Comparison of two exports: every level gained and how the days to max moved.
+- Choosing what to max: anything left out is dropped from the plan, except levels other
+  upgrades still need (a Town Hall requirement, the Laboratory level for research).
+- Hero equipment: the ore to take any piece from one level to another, and what all your
+  equipment needs to max or to reach what your Blacksmith allows now.
 - Exports and settings are kept in the browser only, so a player can come back and compare.
 
 ## Status
@@ -38,6 +42,7 @@ Work arrives as a stack of pull requests, each one reviewable on its own:
 | 16  | Boosters tab: a bar with the updated date                  |
 | 17  | Timeline: item icons, readable dates                       |
 | 18  | Deployment to GitHub Pages; GPL-3.0 licence                |
+| 19  | Choosing what to max; hero equipment ore calculator        |
 
 ## Layout
 

@@ -57,6 +57,25 @@ test("fixture: unknown ids, fields and sections are reported, not dropped silent
   });
 });
 
+test("equipment rows keep their id and level, including ids newer than the data", () => {
+  const text = JSON.stringify({
+    tag: "#EQUIP",
+    timestamp: T0,
+    buildings: [HALL],
+    equipment: [
+      { data: 90000000, lvl: 13 },
+      { data: 90000062, lvl: 1 },
+    ],
+  });
+  const { village, report } = ok(parseExport(text, gd));
+  assert.deepEqual(village.equipment, [
+    { dataId: 90000000, level: 13 },
+    { dataId: 90000062, level: 1 },
+  ]);
+  assert.equal(report.sections.find((s) => s.key === "equipment")?.use, "equipment");
+  assert.deepEqual(report.unknownIds, [], "equipment ids are not game data ids");
+});
+
 test("fixture: helpers keep their level and cooldown", () => {
   const { village } = ok(parseExport(readFixture("synthetic-th2.json"), gd));
   assert.deepEqual(village.helpers, [{ dataId: 93000000, level: 2, cooldownSeconds: 3600 }]);
