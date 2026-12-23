@@ -130,6 +130,7 @@ export function fakeWork(specs: FakeStep[], builders = 1): RemainingWork {
     hallBounds: [{ townHall: 1, lowerBound }],
     unplannable: [],
     notes: [],
+    excluded: [],
   };
 }
 
@@ -139,7 +140,16 @@ export function fakeVillage(builders: number, options: { lab?: boolean } = {}): 
   for (let i = 0; i < builders; i++)
     instances.push({ entityId: IDS.builderHut, index: i, level: 1 });
   if (options.lab !== false) instances.push({ entityId: IDS.laboratory, index: 0, level: 1 });
-  return { tag: "#FAKE", exportedAt: T0, townHall: 1, builders, instances, walls: [], helpers: [] };
+  return {
+    tag: "#FAKE",
+    exportedAt: T0,
+    townHall: 1,
+    builders,
+    instances,
+    walls: [],
+    helpers: [],
+    equipment: [],
+  };
 }
 
 /** The magic items from packages/gamedata/files, validated. */

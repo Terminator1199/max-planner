@@ -1,6 +1,14 @@
 // Max Planner: paste a village export, get the plan to max it.
 // Pages are views switched by the URL hash: #start, #plan, #items, #compare, #about.
-import type { GameData, GameEvent, Lane, MagicItem } from "@max-planner/gamedata";
+import {
+  ORES,
+  type Equipment,
+  type GameData,
+  type GameEvent,
+  type Lane,
+  type MagicItem,
+  type Ore,
+} from "@max-planner/gamedata";
 import {
   DEFAULT_GEMS,
   DEFAULT_ITEM_RULES,
@@ -9,6 +17,8 @@ import {
   compareVillages,
   formatDuration,
   parseExport,
+  oresBetween,
+  sumOres,
   type PlacedStep,
   type Plan,
   type Strategy,
@@ -40,6 +50,7 @@ const DEFAULTS: PlanSettings = {
   enabled: null,
   rules: { ...DEFAULT_ITEM_RULES },
   gems: { ...DEFAULT_GEMS },
+  exclude: [],
 };
 const saved = store.settings<PlanSettings>() ?? {};
 const settings: PlanSettings = {
@@ -48,10 +59,11 @@ const settings: PlanSettings = {
   offline: { ...DEFAULTS.offline, ...(saved.offline ?? {}) },
   rules: { ...DEFAULTS.rules, ...(saved.rules ?? {}) },
   gems: { ...DEFAULTS.gems, ...(saved.gems ?? {}) },
+  exclude: Array.isArray(saved.exclude) ? saved.exclude.filter((n) => typeof n === "number") : [],
 };
 
-type View = "start" | "plan" | "items" | "compare" | "about";
-const VIEWS: View[] = ["start", "plan", "items", "compare", "about"];
+type View = "start" | "plan" | "items" | "equipment" | "compare" | "about";
+const VIEWS: View[] = ["start", "plan", "items", "equipment", "compare", "about"];
 
 const state = {
   /** The village being planned: its export text and where it came from. */
@@ -258,6 +270,20 @@ function gemsTile(r: Ok) {
 }
 const gemBody = `<path d="M7 4h10l4 5-9 11L3 9z" fill="var(--gem)" opacity=".9"/><path d="M3 9h18M9 4l3 16M15 4l-3 16" stroke="var(--surface)" stroke-width="1" fill="none" opacity=".7"/>`;
 const gemGlyph = `<svg class="glyph" viewBox="0 0 24 24" aria-hidden="true">${gemBody}</svg>`;
+const CATEGORY_LABEL: Record<string, string> = {
+  defense: "Defenses",
+  trap: "Traps",
+  resource: "Resources",
+  storage: "Storages",
+  army: "Army buildings",
+  hero: "Heroes",
+  pet: "Pets",
+  troop: "Troops",
+  spell: "Spells",
+  siege: "Siege machines",
+  wall: "Walls",
+  other: "Other",
+};
 const itemName = (id: string) => items.find((i) => i.id === id)?.name ?? id;
 
 function stepName(g: GameData, p: { entityId: number; instance: number; toLevel: number }) {
@@ -325,6 +351,7 @@ function show() {
   if (view === "plan") renderPlan();
   if (view === "items") renderItems();
   if (view === "compare") renderCompare();
+  if (view === "equipment") renderEquipment();
   window.scrollTo({ top: 0 });
 }
 
@@ -591,10 +618,135 @@ function renderHeadline() {
         <p class="eyebrow">Town Hall ${r.target} maxed on ${state.planning ? `<span class="busy">updating</span>` : ""}</p>
         <h2>${esc(dateLong(maxed))}</h2>
         <p class="muted"><strong>${pct}%</strong> of the way there. The last upgrade ends at ${esc(clock(maxed))}.</p>
+        ${r.excluded.length ? `<p class="small">Leaving out ${esc(namesList(r.excluded.map((e) => e.entityId)))}. <button class="link" type="button" data-action="open-exclude">Change</button></p>` : ""}
       </div>
     </div>
     <div class="stats">${tiles.join("")}</div>
     <p class="muted small">From your export of ${esc(when(r.village.exportedAt))}. Planned in ${r.ms} ms with ${r.runs} scheduler runs${r.stoppedEarly ? ", stopped at the time limit" : ""}.</p>`;
+}
+
+/** "Barbarian King, Archer Queen and 3 more" */
+function namesList(ids: number[], max = 3): string {
+  const names = ids.map((id) => gd.entity(id)?.name ?? `#${id}`);
+  if (names.length <= max) {
+    return names.length > 1
+      ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`
+      : names.join("");
+  }
+  return `${names.slice(0, max).join(", ")} and ${names.length - max} more`;
+}
+
+function excludeSummary(): string {
+  const n = (settings.exclude ?? []).length;
+  if (n === 0) return "Everything at this Town Hall.";
+  return `Everything except ${esc(namesList(settings.exclude ?? []))}.`;
+}
+
+/** The checklist of what to max, in a dialog over the page. */
+const excludeUi = { query: "" };
+function renderExcludeDialog() {
+  const dialog = document.getElementById("exclude-dialog") as HTMLDialogElement | null;
+  if (!dialog) return;
+  const r = ok();
+  const village = r?.village;
+  const target = r?.target ?? settings.target ?? village?.townHall ?? gd.maxTownHall;
+  const hall = gd.byRole("townHall")?.id;
+  const left = new Set(settings.exclude ?? []);
+  const q = excludeUi.query.trim().toLowerCase();
+  const rows = gd
+    .entities()
+    .filter(
+      (e) =>
+        e.village === "home" &&
+        e.id !== hall &&
+        (e.lane !== null || e.category === "wall") &&
+        gd.capAt(e.id, target) > 0,
+    );
+  const levelText = (id: number, category: string): string => {
+    const cap = gd.capAt(id, target);
+    if (!village) return `max ${cap}`;
+    const levels =
+      category === "wall"
+        ? village.walls.filter((w) => w.entityId === id && w.count > 0).map((w) => w.level)
+        : village.instances.filter((i) => i.entityId === id).map((i) => i.level);
+    const have = levels.length ? Math.min(...levels) : 0;
+    const allowed = gd.countAt(id, target);
+    const built = category === "wall" ? allowed : levels.length;
+    if (have >= cap && built >= allowed) return "Maxed";
+    return have === 0 && levels.length === 0 ? `Not built, max ${cap}` : `Level ${have} of ${cap}`;
+  };
+  const groups = new Map<string, typeof rows>();
+  for (const e of rows) groups.set(e.category, [...(groups.get(e.category) ?? []), e]);
+  const order = Object.keys(CATEGORY_LABEL);
+  const sortedGroups = [...groups].sort(
+    (a, b) => order.indexOf(a[0]) - order.indexOf(b[0]) || a[0].localeCompare(b[0]),
+  );
+  const body = sortedGroups
+    .map(([cat, list]) => {
+      const shown = list.filter((e) => !q || e.name.toLowerCase().includes(q));
+      if (shown.length === 0) return "";
+      const offCount = list.filter((e) => left.has(e.id)).length;
+      const state = offCount === 0 ? "all" : offCount === list.length ? "none" : "some";
+      return `<section class="ex-group">
+        <label class="ex-head toggle"><input type="checkbox" data-action="exclude-group" data-item="${esc(cat)}" ${state !== "none" ? "checked" : ""} ${state === "some" ? 'data-mixed="1"' : ""}/><span><strong>${esc(CATEGORY_LABEL[cat] ?? cat)}</strong> <span class="muted small">${list.length - offCount} of ${list.length}</span></span></label>
+        <ul class="ex-list">${shown
+          .sort((a, b) => a.name.localeCompare(b.name))
+          .map(
+            (e) =>
+              `<li><label class="toggle"><input type="checkbox" data-action="exclude-one" data-item="${e.id}" ${left.has(e.id) ? "" : "checked"}/><span>${esc(e.name)}</span><span class="muted small">${esc(levelText(e.id, e.category))}</span></label></li>`,
+          )
+          .join("")}</ul>
+      </section>`;
+    })
+    .join("");
+  const count = left.size;
+  const bodyHtml = body || `<p class="muted">Nothing matches "${esc(excludeUi.query)}".</p>`;
+  const footHtml = `<span class="small">${count ? `${count} left out` : "Maxing everything"}</span>
+      <div class="row">
+        <button class="button" type="button" data-action="exclude-none" ${count ? "" : "disabled"}>Max everything</button>
+        <button class="button primary" type="button" data-action="close-exclude">Done</button>
+      </div>`;
+  // While the dialog is open, keep the search box (and its focus) and redraw the rest.
+  const bodyEl = dialog.querySelector(".ex-body");
+  const footEl = dialog.querySelector(".ex-foot");
+  if (bodyEl && footEl) {
+    const focused = (document.activeElement as HTMLElement | null)?.dataset?.item;
+    bodyEl.innerHTML = bodyHtml;
+    footEl.innerHTML = footHtml;
+    markMixed(dialog);
+    if (focused) dialog.querySelector<HTMLElement>(`[data-item="${CSS.escape(focused)}"]`)?.focus();
+    return;
+  }
+  dialog.innerHTML = `<div class="ex-dialog">
+    <div class="ex-top">
+      <h2>What to max</h2>
+      <button class="link" type="button" data-action="close-exclude" aria-label="Close">Close</button>
+    </div>
+    <p class="muted small">Untick anything you don't want to max. It's left out of the plan, except for levels other upgrades still need, like a Town Hall upgrade's requirements or the Laboratory level for research.</p>
+    <input class="ex-search" type="search" placeholder="Search, for example Inferno" value="${esc(excludeUi.query)}" data-bind="exclude-search" aria-label="Search"/>
+    <div class="ex-body">${bodyHtml}</div>
+    <div class="ex-foot">${footHtml}</div>
+  </div>`;
+  markMixed(dialog);
+}
+
+function markMixed(root: ParentNode) {
+  for (const box of root.querySelectorAll<HTMLInputElement>("input[data-mixed]")) {
+    box.indeterminate = true;
+  }
+}
+
+function setExcluded(ids: number[], off: boolean) {
+  const next = new Set(settings.exclude ?? []);
+  for (const id of ids) {
+    if (off) next.add(id);
+    else next.delete(id);
+  }
+  settings.exclude = [...next];
+  persist();
+  renderExcludeDialog();
+  renderRail();
+  replan(250);
 }
 
 function renderRail() {
@@ -629,6 +781,11 @@ function renderRail() {
         ${STRATEGIES.map((s) => `<button type="button" data-action="strategy" data-value="${s}" aria-pressed="${s === settings.strategy}">${s === "offense" ? "Offense first" : s === "defense" ? "Defense first" : "Balanced"}</button>`).join("")}
       </div>
       <p class="muted small">The fastest plan always wins; strategy orders what can move without costing time.</p>
+    </fieldset>
+    <fieldset class="field">
+      <legend>What to max</legend>
+      <p class="small">${excludeSummary()}</p>
+      <button class="button" type="button" data-action="open-exclude">Choose what to max</button>
     </fieldset>
     <label class="toggle" for="helpers"><input type="checkbox" id="helpers" data-bind="helpers" ${settings.helpers ? "checked" : ""}/> <span>Use my Builder's Apprentice and Lab Assistant</span></label>
     <label class="toggle" for="goldpass"><input type="checkbox" id="goldpass" data-bind="goldpass" ${settings.goldPass ? "checked" : ""}/> <span>I buy the Gold Pass</span></label>
@@ -1113,6 +1270,203 @@ function renderEvents(r: Ok | null) {
     <p class="muted small">Estimates are off until you switch them on. Builder Base events do not change the home village plan.</p>`;
 }
 
+// --- Hero equipment ----------------------------------------------------------------------------
+const HERO_ORDER = [
+  "Barbarian King",
+  "Archer Queen",
+  "Minion Prince",
+  "Grand Warden",
+  "Royal Champion",
+  "Dragon Duke",
+];
+const ORE_NAME: Record<Ore, string> = {
+  shiny: "Shiny Ore",
+  glowy: "Glowy Ore",
+  starry: "Starry Ore",
+};
+const ORE_ICON: Record<Ore, string> = {
+  shiny: `<svg class="ore-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l8 5v10l-8 5-8-5V7z" fill="#9cc3e6" stroke="var(--outline)" stroke-width="1.5"/><path d="M12 2v20M4 7l8 5 8-5" fill="none" stroke="#e8f3fc" stroke-width="1.2"/></svg>`,
+  glowy: `<svg class="ore-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l8 5v10l-8 5-8-5V7z" fill="#b65df0" stroke="var(--outline)" stroke-width="1.5"/><path d="M12 2v20M4 7l8 5 8-5" fill="none" stroke="#f0d6ff" stroke-width="1.2"/></svg>`,
+  starry: `<svg class="ore-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l8 5v10l-8 5-8-5V7z" fill="#f2b51d" stroke="var(--outline)" stroke-width="1.5"/><path d="M12 7.5l1.3 2.8 3 .3-2.3 2 .7 3-2.7-1.6-2.7 1.6.7-3-2.3-2 3-.3z" fill="#fff8d6"/></svg>`,
+};
+const equipUi = { id: 0, from: 1, to: 0, scope: "max" as "max" | "now" };
+
+/** The village whose equipment the page shows: the plan's, or the export read directly. */
+function equipmentVillage(): Village | null {
+  const r = ok();
+  if (r) return r.village;
+  if (!state.text) return null;
+  const parsed = parseExport(state.text, gd, {});
+  return parsed.ok ? parsed.village : null;
+}
+
+function blacksmithLevel(v: Village): number {
+  const smith = gd.entities().find((e) => e.name === "Blacksmith");
+  if (!smith) return 0;
+  return Math.max(0, ...v.instances.filter((i) => i.entityId === smith.id).map((i) => i.level));
+}
+
+/** The highest level the village can take this equipment to now. */
+function capNow(eq: Equipment, v: Village): number {
+  const smith = blacksmithLevel(v);
+  let cap = 1;
+  for (const l of eq.levels) if (l.blacksmith <= smith && l.townHall <= v.townHall) cap = l.level;
+  return cap;
+}
+
+const oreText = (ore: Record<Ore, number>) =>
+  ORES.filter((o) => ore[o] > 0)
+    .map((o) => `<span class="ore-chip ${o}">${ORE_ICON[o]}${num.format(ore[o])}</span>`)
+    .join("") || `<span class="muted">No ore</span>`;
+
+function renderEquipment() {
+  const host = $("equipment");
+  const all = ctx.equipment;
+  if (all.length === 0) {
+    host.innerHTML = `<section class="card"><p>The equipment data did not load.</p></section>`;
+    return;
+  }
+  const village = equipmentVillage();
+  const owned = new Map((village?.equipment ?? []).map((e) => [e.dataId, e.level]));
+  const byId = new Map(all.map((e) => [e.id, e]));
+  if (!byId.has(equipUi.id)) {
+    const first =
+      all.find((e) => owned.has(e.id) && (owned.get(e.id) ?? 0) < e.levels.length) ??
+      all.find((e) => e.name === "Giant Gauntlet") ??
+      all[0]!;
+    equipUi.id = first.id;
+    equipUi.from = owned.get(first.id) ?? 1;
+    equipUi.to = first.levels.length;
+  }
+  const eq = byId.get(equipUi.id)!;
+  const max = eq.levels.length;
+  equipUi.from = Math.max(1, Math.min(max, equipUi.from));
+  equipUi.to = Math.max(equipUi.from, Math.min(max, equipUi.to || max));
+  const need = oresBetween(eq, equipUi.from, equipUi.to);
+  const heroRank = (h: string) => (HERO_ORDER.indexOf(h) + 100) % 100;
+  const heroes = [...new Set(all.map((e) => e.hero))].sort(
+    (a, b) => heroRank(a) - heroRank(b) || a.localeCompare(b),
+  );
+  const options = heroes
+    .map(
+      (h) =>
+        `<optgroup label="${esc(h)}">${all
+          .filter((e) => e.hero === h)
+          .sort((a, b) => a.name.localeCompare(b.name))
+          .map(
+            (e) =>
+              `<option value="${e.id}" ${e.id === eq.id ? "selected" : ""}>${esc(e.name)}${e.rarity === "epic" ? " (Epic)" : ""}${owned.has(e.id) ? `, yours at ${owned.get(e.id)}` : ""}</option>`,
+          )
+          .join("")}</optgroup>`,
+    )
+    .join("");
+  const levelOptions = (from: number, selected: number) =>
+    eq.levels
+      .filter((l) => l.level >= from)
+      .map((l) => `<option ${l.level === selected ? "selected" : ""}>${l.level}</option>`)
+      .join("");
+  const nowCap = village ? capNow(eq, village) : null;
+  const rows = eq.levels
+    .filter((l) => l.level > need.from && l.level <= need.to)
+    .map(
+      (l) =>
+        `<tr><td>${l.level}</td>${ORES.map((o) => `<td>${l.ore[o] ? num.format(l.ore[o]) : ""}</td>`).join("")}<td>${l.blacksmith}</td><td>${l.townHall}</td></tr>`,
+    )
+    .join("");
+  const calc = `
+    <section class="card">
+      <h2>Ore calculator</h2>
+      <div class="calc-grid">
+        <label class="field" for="eq-id">Equipment
+          <select id="eq-id" data-bind="eq-id">${options}</select>
+        </label>
+        <label class="field" for="eq-from">From level
+          <select id="eq-from" data-bind="eq-from">${levelOptions(1, need.from)}</select>
+        </label>
+        <label class="field" for="eq-to">To level
+          <select id="eq-to" data-bind="eq-to">${levelOptions(need.from, need.to)}</select>
+        </label>
+      </div>
+      <p class="muted small">${esc(eq.hero)}, ${eq.rarity === "epic" ? "Epic" : "Common"}, levels 1 to ${max}.</p>
+      ${
+        need.to > need.from
+          ? `<div class="ores">${ORES.filter((o) => o !== "starry" || eq.rarity === "epic")
+              .map(
+                (o) =>
+                  `<div class="ore ${o}">${ORE_ICON[o]}<b>${num.format(need.ore[o])}</b><span>${ORE_NAME[o]}</span></div>`,
+              )
+              .join("")}</div>
+            <p class="small">Level ${need.to} needs Blacksmith level ${need.blacksmith} and Town Hall ${need.townHall}.${
+              nowCap !== null && village
+                ? nowCap >= need.to
+                  ? " Your village can do this now."
+                  : ` Your Blacksmith ${blacksmithLevel(village)} and Town Hall ${village.townHall} allow up to level ${nowCap} now.`
+                : ""
+            }</p>
+            <details class="levels"><summary>Level by level</summary>
+              <div class="scroller"><table class="lv-table">
+                <thead><tr><th>Level</th><th>Shiny</th><th>Glowy</th><th>Starry</th><th>Blacksmith</th><th>Town Hall</th></tr></thead>
+                <tbody>${rows}</tbody>
+              </table></div>
+            </details>`
+          : `<p class="muted">Pick a higher "To level" to see the ore it takes.</p>`
+      }
+    </section>`;
+
+  let mine = "";
+  if (village) {
+    const unknown = village.equipment.filter((e) => !byId.has(e.dataId));
+    const list = village.equipment
+      .map((e) => ({ eq: byId.get(e.dataId), level: e.level }))
+      .filter((x): x is { eq: Equipment; level: number } => x.eq !== undefined);
+    const goal = (x: { eq: Equipment; level: number }) =>
+      equipUi.scope === "now" ? Math.max(x.level, capNow(x.eq, village)) : x.eq.levels.length;
+    const needs = list.map((x) => ({
+      ...x,
+      to: goal(x),
+      need: oresBetween(x.eq, x.level, goal(x)),
+    }));
+    const total = sumOres(needs.map((n) => n.need.ore));
+    const groups = heroes
+      .map((h) => {
+        const rowsHtml = needs
+          .filter((n) => n.eq.hero === h)
+          .sort((a, b) => a.eq.name.localeCompare(b.eq.name))
+          .map(
+            (
+              n,
+            ) => `<li><button type="button" class="eq-row ${n.eq.id === eq.id ? "selected" : ""}" data-action="eq-pick" data-item="${n.eq.id}" data-from="${n.level}" data-to="${n.to}">
+              <span class="eq-name">${esc(n.eq.name)}${n.eq.rarity === "epic" ? ` <span class="chip epic">Epic</span>` : ""}</span>
+              <span class="eq-lv">${n.to > n.level ? `${n.level} → ${n.to}` : `${n.level}, ${n.level >= n.eq.levels.length ? "maxed" : "as far as it can go now"}`}</span>
+              <span class="eq-ore">${n.to > n.level ? oreText(n.need.ore) : ""}</span>
+            </button></li>`,
+          )
+          .join("");
+        return rowsHtml ? `<h4>${esc(h)}</h4><ul class="eq-list">${rowsHtml}</ul>` : "";
+      })
+      .join("");
+    mine = `
+      <section class="card">
+        <div class="section-head">
+          <h2>Your equipment</h2>
+          <div class="seg small" role="group" aria-label="Upgrade to">
+            <button type="button" data-action="eq-scope" data-value="max" aria-pressed="${equipUi.scope === "max"}">To max</button>
+            <button type="button" data-action="eq-scope" data-value="now" aria-pressed="${equipUi.scope === "now"}">To what you can reach now</button>
+          </div>
+        </div>
+        <p class="muted small">From your export: Blacksmith level ${blacksmithLevel(village)}, Town Hall ${village.townHall}, ${list.length} pieces. Tap one to open it in the calculator.</p>
+        <h4>${equipUi.scope === "now" ? "Ore to take everything as far as it can go now" : "Ore to max everything"}</h4>
+        <div class="ores totals">${ORES.map((o) => `<div class="ore ${o}">${ORE_ICON[o]}<b>${num.format(total[o])}</b><span>${ORE_NAME[o]}</span></div>`).join("")}</div>
+        ${groups}
+        ${unknown.length ? `<p class="small warn">${unknown.length} piece${unknown.length === 1 ? " is" : "s are"} newer than the game data (16 November 2026), such as Legendary equipment like the Blizzard Axe, so ${unknown.length === 1 ? "it isn't" : "they aren't"} counted.</p>` : ""}
+      </section>`;
+  } else {
+    mine = `<section class="card"><p>Paste your export on the <a href="#start">Start</a> page to see all your equipment, its levels, and the ore left to max it.</p></section>`;
+  }
+  host.innerHTML = `${calc}${mine}
+    <p class="muted small">Ore costs come from ClashKing's game data of 16 November 2026 and match Supercell's published totals. Supercell says older Epic equipment will get cheaper over time, and Legendary equipment isn't in the data yet.</p>`;
+}
+
 // --- Compare ---------------------------------------------------------------------------------
 function renderCompare() {
   const list = store.villages();
@@ -1160,20 +1514,7 @@ function comparison(a: Village, b: Village): string {
       : "…";
   const groups = new Map<string, typeof c.changes>();
   for (const ch of c.changes) groups.set(ch.category, [...(groups.get(ch.category) ?? []), ch]);
-  const label: Record<string, string> = {
-    defense: "Defenses",
-    army: "Army buildings",
-    resource: "Resources",
-    storage: "Storages",
-    trap: "Traps",
-    hero: "Heroes",
-    troop: "Troops",
-    spell: "Spells",
-    siege: "Siege machines",
-    pet: "Pets",
-    other: "Other",
-    wall: "Walls",
-  };
+  const label = CATEGORY_LABEL;
   requestCompareDays(a, b);
   return `
     <div class="grid-2">
@@ -1221,6 +1562,38 @@ document.addEventListener("click", (ev) => {
   switch (a) {
     case "demo":
       openDemo();
+      return;
+    case "open-exclude": {
+      const dialog = document.getElementById("exclude-dialog") as HTMLDialogElement | null;
+      if (!dialog) return;
+      excludeUi.query = "";
+      dialog.innerHTML = "";
+      renderExcludeDialog();
+      if (!dialog.open) {
+        try {
+          dialog.showModal();
+        } catch {
+          dialog.setAttribute("open", "");
+        }
+      }
+      return;
+    }
+    case "eq-pick":
+      equipUi.id = Number(item);
+      equipUi.from = Number(el.dataset.from) || 1;
+      equipUi.to = Number(el.dataset.to) || 0;
+      renderEquipment();
+      document.getElementById("eq-id")?.scrollIntoView({ behavior: "smooth", block: "center" });
+      return;
+    case "eq-scope":
+      equipUi.scope = value === "now" ? "now" : "max";
+      renderEquipment();
+      return;
+    case "close-exclude":
+      (document.getElementById("exclude-dialog") as HTMLDialogElement | null)?.close();
+      return;
+    case "exclude-none":
+      setExcluded([...(settings.exclude ?? [])], false);
       return;
     case "focus-paste": {
       const box = document.getElementById("paste-text") as HTMLTextAreaElement | null;
@@ -1324,6 +1697,28 @@ const GEM_FIELD = {
 
 document.addEventListener("change", (ev) => {
   const el = ev.target as HTMLInputElement;
+  if (el.dataset.action === "exclude-one") {
+    setExcluded([Number(el.dataset.item)], !el.checked);
+    return;
+  }
+  if (el.dataset.action === "exclude-group") {
+    const cat = el.dataset.item!;
+    const r = ok();
+    const target = r?.target ?? gd.maxTownHall;
+    const ids = gd
+      .entities()
+      .filter(
+        (e) =>
+          e.category === cat &&
+          e.village === "home" &&
+          e.id !== gd.byRole("townHall")?.id &&
+          (e.lane !== null || e.category === "wall") &&
+          gd.capAt(e.id, target) > 0,
+      )
+      .map((e) => e.id);
+    setExcluded(ids, !el.checked);
+    return;
+  }
   if (el.dataset.action === "event") {
     const id = el.dataset.item!;
     const now =
@@ -1387,6 +1782,25 @@ document.addEventListener("change", (ev) => {
       if (r) renderUpcoming(r);
       return;
     }
+    case "eq-id": {
+      const eq = ctx.equipment.find((e) => e.id === Number(el.value));
+      if (!eq) return;
+      const v = equipmentVillage();
+      equipUi.id = eq.id;
+      equipUi.from = v?.equipment.find((x) => x.dataId === eq.id)?.level ?? 1;
+      equipUi.to = eq.levels.length;
+      renderEquipment();
+      return;
+    }
+    case "eq-from":
+      equipUi.from = Number(el.value);
+      if (equipUi.to < equipUi.from) equipUi.to = equipUi.from;
+      renderEquipment();
+      return;
+    case "eq-to":
+      equipUi.to = Number(el.value);
+      renderEquipment();
+      return;
     case "cmp-a":
       state.compare.a = el.value;
       renderCompare();
@@ -1406,6 +1820,13 @@ document.addEventListener("change", (ev) => {
   renderRail();
   renderItems();
   replan();
+});
+
+document.addEventListener("input", (ev) => {
+  const el = ev.target as HTMLInputElement;
+  if (el.dataset.bind !== "exclude-search") return;
+  excludeUi.query = el.value;
+  renderExcludeDialog();
 });
 
 window.addEventListener("hashchange", show);

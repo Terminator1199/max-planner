@@ -1,7 +1,10 @@
 import { Checker, type Result } from "./check.ts";
 import {
   CATEGORIES,
+  EQUIPMENT_COLUMNS,
   ROLES,
+  type Equipment,
+  type EquipmentLevel,
   type EventsFile,
   type GameDataFile,
   type GameEvent,
@@ -330,4 +333,70 @@ export function validateSeasons(json: unknown, itemIds?: ReadonlySet<string>): R
     });
   }
   return c.result(json as unknown as SeasonsFile);
+}
+
+/**
+ * Checks equipment.json and unpacks its level rows. Levels run from 1 with no gaps,
+ * level 1 costs nothing, and the Blacksmith and Town Hall a level needs never fall.
+ */
+export function validateEquipment(json: unknown): Result<Equipment[]> {
+  const c = new Checker();
+  const out: Equipment[] = [];
+  if (!c.isObject(json, "$")) return c.result(out);
+  c.isString(json.version, "$.version");
+  if (
+    !c.isArray(json.columns, "$.columns") ||
+    JSON.stringify(json.columns) !== JSON.stringify(EQUIPMENT_COLUMNS)
+  ) {
+    c.error("$.columns", `expected ${EQUIPMENT_COLUMNS.join(", ")}`);
+    return c.result(out);
+  }
+  if (!c.isArray(json.equipment, "$.equipment")) return c.result(out);
+  const ids = new Set<number>();
+  json.equipment.forEach((raw, i) => {
+    const p = `$.equipment[${i}]`;
+    if (!c.isObject(raw, p)) return;
+    if (c.isInt(raw.id, `${p}.id`, 1)) {
+      if (ids.has(raw.id)) c.error(`${p}.id`, `duplicate id ${raw.id}`);
+      ids.add(raw.id);
+    }
+    c.isString(raw.name, `${p}.name`);
+    c.isString(raw.hero, `${p}.hero`);
+    c.isOneOf(raw.rarity, `${p}.rarity`, ["common", "epic"] as const);
+    if (!c.isArray(raw.levels, `${p}.levels`)) return;
+    const levels: EquipmentLevel[] = [];
+    let lastSmith = 0;
+    let lastHall = 0;
+    raw.levels.forEach((row, j) => {
+      const q = `${p}.levels[${j}]`;
+      if (!Array.isArray(row) || row.length !== EQUIPMENT_COLUMNS.length) {
+        c.error(q, `expected ${EQUIPMENT_COLUMNS.length} numbers`);
+        return;
+      }
+      const [level, shiny, glowy, starry, blacksmith, townHall] = row as number[];
+      if (c.isInt(level, `${q}[0]`, 1) && level !== j + 1) c.error(q, `expected level ${j + 1}`);
+      for (const [k, v] of [shiny, glowy, starry].entries()) c.isInt(v, `${q}[${k + 1}]`, 0);
+      c.isInt(blacksmith, `${q}[4]`, 1);
+      c.isInt(townHall, `${q}[5]`, 1);
+      if (j === 0 && shiny! + glowy! + starry! !== 0) c.error(q, "level 1 costs no ore");
+      if (blacksmith! < lastSmith) c.error(q, "the Blacksmith level a level needs never falls");
+      if (townHall! < lastHall) c.error(q, "the Town Hall a level needs never falls");
+      lastSmith = blacksmith!;
+      lastHall = townHall!;
+      levels.push({
+        level: level!,
+        ore: { shiny: shiny!, glowy: glowy!, starry: starry! },
+        blacksmith: blacksmith!,
+        townHall: townHall!,
+      });
+    });
+    out.push({
+      id: raw.id as number,
+      name: raw.name as string,
+      hero: raw.hero as string,
+      rarity: raw.rarity as "common" | "epic",
+      levels,
+    });
+  });
+  return c.result(out);
 }

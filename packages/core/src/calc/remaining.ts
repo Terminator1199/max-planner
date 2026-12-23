@@ -54,6 +54,17 @@ export interface LowerBound {
   chainSteps: string[];
 }
 
+/** What leaving an entity out of the plan did to it. */
+export interface Excluded {
+  entityId: number;
+  /** Upgrades left out. */
+  dropped: number;
+  /** Upgrades still planned because other work needs them, such as a Town Hall gate. */
+  kept: number;
+  /** The highest level a kept upgrade reaches, if any were kept. */
+  keptTo?: number;
+}
+
 export interface RemainingWork {
   currentTownHall: number;
   targetTownHall: number;
@@ -69,6 +80,8 @@ export interface RemainingWork {
   hallBounds: { townHall: number; lowerBound: LowerBound }[];
   unplannable: Unplannable[];
   notes: string[];
+  /** Entities the player chose not to max, and what that left out. */
+  excluded: Excluded[];
 }
 
 export class CycleError extends Error {
@@ -98,11 +111,15 @@ const RESOURCES: readonly Resource[] = ["gold", "elixir", "darkElixir"];
  * Every step from the village as exported to the max of `targetTownHall`
  * (default: the current hall), with the dependency graph, totals and a lower
  * bound on the finish time that no schedule can beat.
+ *
+ * `exclude` names entities the player does not want maxed. Their upgrades are left out,
+ * except the levels other planned work needs (a Town Hall gate, a Laboratory level for
+ * research, a storage for a dear upgrade) and upgrades already running.
  */
 export function remainingWork(
   village: Village,
   gd: GameData,
-  options: { targetTownHall?: number } = {},
+  options: { targetTownHall?: number; exclude?: Iterable<number> } = {},
 ): RemainingWork {
   const current = village.townHall;
   const target = options.targetTownHall ?? current;
@@ -255,6 +272,7 @@ export function remainingWork(
     for (let r = current; r <= target; r++) wanted = Math.max(wanted, allowedAt(entity.id, r));
 
     if (entity.category === "wall") {
+      if (new Set(options.exclude ?? []).has(entity.id)) return;
       let existing = 0;
       for (const wall of village.walls.filter((w) => w.entityId === entity.id)) {
         existing += wall.count;
@@ -493,6 +511,47 @@ export function remainingWork(
     for (const id of dropped) steps.delete(id);
   }
 
+  // Leave out what the player chose not to max, keeping what the rest still needs.
+  const exclude = new Set(options.exclude ?? []);
+  exclude.delete(hallEntity.id);
+  const excluded: Excluded[] = [];
+  if (exclude.size > 0) {
+    const keep = new Set<string>();
+    const stack = [...steps.values()]
+      .filter((s) => s.inProgress || !exclude.has(s.entityId))
+      .map((s) => s.id);
+    while (stack.length > 0) {
+      const id = stack.pop()!;
+      if (keep.has(id)) continue;
+      keep.add(id);
+      for (const dep of steps.get(id)?.after ?? []) if (!keep.has(dep)) stack.push(dep);
+    }
+    const byEntity = new Map<number, Excluded>();
+    for (const id of exclude) {
+      if (gd.entity(id)) byEntity.set(id, { entityId: id, dropped: 0, kept: 0 });
+    }
+    for (const step of [...steps.values()]) {
+      const record = byEntity.get(step.entityId);
+      if (!record) continue;
+      if (keep.has(step.id)) {
+        if (!step.inProgress) {
+          record.kept++;
+          record.keptTo = Math.max(record.keptTo ?? 0, step.toLevel);
+        }
+      } else {
+        record.dropped++;
+        steps.delete(step.id);
+      }
+    }
+    excluded.push(...byEntity.values());
+    const keptAny = excluded.filter((e) => e.kept > 0);
+    if (keptAny.length > 0) {
+      notes.push(
+        `Left out but still upgraded as far as other upgrades need: ${keptAny.map((e) => `${gd.entity(e.entityId)!.name} to level ${e.keptTo}`).join(", ")}.`,
+      );
+    }
+  }
+
   for (const step of steps.values()) step.after = [...new Set(step.after)];
   const sorted = topoSort(steps);
   const tail = tails(sorted);
@@ -523,6 +582,7 @@ export function remainingWork(
     hallBounds,
     unplannable,
     notes,
+    excluded,
   };
 }
 

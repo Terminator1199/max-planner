@@ -1,5 +1,5 @@
 import type { GameData } from "@max-planner/gamedata";
-import type { HelperState, Instance, Village, WallCount } from "../types.ts";
+import type { EquipmentState, HelperState, Instance, Village, WallCount } from "../types.ts";
 import { KNOWN_ROW_FIELDS, META_KEYS, ROW_FIELDS, SECTIONS, type SectionUse } from "./sections.ts";
 
 export type WarningCode =
@@ -107,6 +107,7 @@ export function parseExport(text: string, gd: GameData, options: ParseOptions = 
   const raw: Omit<Instance, "index">[] = [];
   const walls = new Map<string, WallCount>();
   const helpers: HelperState[] = [];
+  const equipment: EquipmentState[] = [];
 
   for (const [key, value] of Object.entries(root)) {
     if (META_KEYS.has(key)) continue;
@@ -154,6 +155,10 @@ export function parseExport(text: string, gd: GameData, options: ParseOptions = 
         return;
       }
 
+      if (info.use === "equipment") {
+        equipment.push({ dataId: id, level });
+        return;
+      }
       if (info.use === "helpers") {
         const cooldown = r[ROW_FIELDS.helperCooldown];
         helpers.push(
@@ -332,6 +337,7 @@ export function parseExport(text: string, gd: GameData, options: ParseOptions = 
       instances,
       walls: wallList,
       helpers,
+      equipment,
     },
     report,
   };

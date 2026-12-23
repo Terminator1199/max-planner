@@ -213,11 +213,15 @@
           order: 3;
           width: 100%;
           margin: 0;
+          flex-wrap: wrap;
+          overflow: visible;
         }
+        /* Six tabs do not fit one row on a phone: two rows of three. */
         .tabs a {
-          flex: 1 0 auto;
+          flex: 1 1 30%;
           justify-content: center;
-          padding: 8px 8px;
+          padding: 6px 8px;
+          min-height: 38px;
         }
       }
 
@@ -1036,6 +1040,234 @@
         color: #d9d0ee;
       }
 
+      /* Hero equipment */
+      .calc-grid {
+        display: grid;
+        gap: 12px;
+        grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr);
+      }
+      @media (max-width: 560px) {
+        .calc-grid {
+          grid-template-columns: 1fr 1fr;
+        }
+        .calc-grid > :first-child {
+          grid-column: 1 / -1;
+        }
+      }
+      .ores {
+        display: grid;
+        gap: 10px;
+        grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      }
+      .ore {
+        display: grid;
+        grid-template-columns: 40px 1fr;
+        grid-template-rows: auto auto;
+        column-gap: 10px;
+        align-items: center;
+        padding: 12px 14px;
+        border-radius: 14px;
+        border: 2px solid var(--outline);
+        box-shadow: 0 3px 0 var(--outline);
+        background: var(--surface);
+      }
+      .ore .ore-icon {
+        grid-row: 1 / 3;
+        width: 40px;
+        height: 40px;
+      }
+      .ore b {
+        font: 400 clamp(1.5rem, 4vw, 2rem) / 1 var(--display);
+      }
+      .ore span {
+        font-size: 0.85rem;
+        font-weight: 700;
+        color: var(--muted);
+      }
+      .ore.shiny {
+        background: color-mix(in srgb, #9cc3e6 22%, var(--surface));
+      }
+      .ore.glowy {
+        background: color-mix(in srgb, #b65df0 16%, var(--surface));
+      }
+      .ore.starry {
+        background: color-mix(in srgb, #f2b51d 20%, var(--surface));
+      }
+      @media (max-width: 560px) {
+        .ores {
+          grid-template-columns: 1fr;
+          gap: 8px;
+        }
+        .ore {
+          padding: 8px 12px;
+        }
+      }
+      .ores.totals .ore {
+        box-shadow: none;
+        border-color: var(--hair);
+      }
+      .ore-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 3px;
+        margin-right: 8px;
+        font-weight: 800;
+        white-space: nowrap;
+      }
+      .ore-chip .ore-icon {
+        width: 16px;
+        height: 16px;
+      }
+      .chip.epic {
+        background: color-mix(in srgb, #b65df0 20%, var(--surface));
+        padding: 1px 8px;
+        font-size: 0.75rem;
+      }
+      .eq-list {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        display: grid;
+      }
+      .eq-row {
+        width: 100%;
+        display: grid;
+        grid-template-columns: minmax(0, 1.3fr) minmax(0, 0.9fr) minmax(0, 1.6fr);
+        gap: 10px;
+        align-items: center;
+        text-align: left;
+        padding: 8px;
+        border: 0;
+        border-bottom: 2px solid var(--sunk);
+        background: none;
+        border-radius: 10px;
+        cursor: pointer;
+        min-height: 46px;
+        color: var(--ink);
+      }
+      .eq-row:hover,
+      .eq-row.selected {
+        background: var(--sunk);
+      }
+      .eq-name {
+        font-weight: 800;
+      }
+      .eq-lv {
+        font-weight: 700;
+        color: var(--muted);
+      }
+      @media (max-width: 640px) {
+        .eq-row {
+          grid-template-columns: minmax(0, 1fr) auto;
+        }
+        .eq-row .eq-ore {
+          grid-column: 1 / -1;
+        }
+      }
+      details.levels summary {
+        min-height: 32px;
+      }
+      .lv-table {
+        border-collapse: collapse;
+        width: 100%;
+        font-size: 0.9rem;
+        font-weight: 600;
+      }
+      .lv-table th,
+      .lv-table td {
+        padding: 6px 10px;
+        text-align: right;
+        border-bottom: 1px solid var(--hair);
+        white-space: nowrap;
+      }
+      .lv-table th:first-child,
+      .lv-table td:first-child {
+        text-align: left;
+      }
+      .lv-table th {
+        color: var(--muted);
+        font-weight: 800;
+      }
+
+      /* What to max */
+      dialog.ex {
+        width: min(680px, calc(100vw - 24px));
+        max-height: min(84vh, 900px);
+        padding: 0;
+        border: 2px solid var(--outline);
+        border-radius: var(--r-card);
+        box-shadow: 0 6px 0 var(--outline);
+        background: var(--surface);
+        color: var(--ink);
+      }
+      dialog.ex::backdrop {
+        background: rgb(22 14 36 / 0.55);
+      }
+      .ex-dialog {
+        display: grid;
+        grid-template-rows: auto auto auto minmax(0, 1fr) auto;
+        gap: 10px;
+        padding: 18px;
+        max-height: min(84vh, 900px);
+      }
+      .ex-top {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+      }
+      .ex-search {
+        width: 100%;
+        min-height: 42px;
+        padding: 7px 10px;
+        border-radius: var(--r-ctl);
+        border: 2px solid var(--hair);
+        background: var(--sunk);
+        color: var(--ink);
+        font-weight: 600;
+      }
+      .ex-body {
+        overflow-y: auto;
+        display: grid;
+        gap: 14px;
+        padding-right: 4px;
+        min-height: 120px;
+      }
+      .ex-head {
+        position: sticky;
+        top: 0;
+        background: var(--surface);
+        border-bottom: 2px solid var(--sunk);
+        padding-bottom: 6px;
+        z-index: 1;
+      }
+      .ex-list {
+        list-style: none;
+        margin: 0;
+        padding: 0 0 0 4px;
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+        column-gap: 16px;
+      }
+      .ex-list .toggle {
+        min-height: 36px;
+        padding-top: 6px;
+      }
+      .ex-list .toggle > span.muted {
+        flex: none;
+        margin-left: auto;
+        padding-left: 8px;
+      }
+      .ex-foot {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        flex-wrap: wrap;
+        border-top: 2px solid var(--sunk);
+        padding-top: 10px;
+      }
+
       /* Compare */
       .grid-2 {
         display: grid;
@@ -1386,6 +1618,7 @@
         <a href="#start" data-nav="start">Start</a>
         <a href="#plan" data-nav="plan">Plan</a>
         <a href="#items" data-nav="items">Boosters</a>
+        <a href="#equipment" data-nav="equipment">Equipment</a>
         <a href="#compare" data-nav="compare">Compare</a>
         <a href="#about" data-nav="about">About</a>
       </nav>
@@ -1421,6 +1654,9 @@
         </div>
       </section>
 
+      <section class="view" id="view-equipment" aria-label="Hero equipment">
+        <div class="narrow" id="equipment"></div>
+      </section>
       <section class="view" id="view-compare" aria-label="Compare">
         <div class="narrow" id="compare"></div>
       </section>
@@ -1459,15 +1695,26 @@
                 your max date, at the game's price of time.
               </li>
               <li>The hours you are offline: nothing starts while you sleep.</li>
+              <li>
+                Only what you choose to max: anything you leave out is dropped, except the levels
+                other upgrades still need.
+              </li>
             </ul>
+            <h3>Hero equipment</h3>
+            <p>
+              The Equipment tab adds up the Shiny, Glowy and Starry Ore to take any piece from one
+              level to another, and, from your export, what all your equipment needs to max or to go
+              as far as your Blacksmith allows now. Equipment does not take builder time, so it is
+              not part of the plan. Legendary equipment such as the Blizzard Axe is not in the game
+              data yet.
+            </p>
             <h3>What it leaves out for now</h3>
             <ul>
               <li>
                 Walls are counted, with their cost, but not scheduled: they take no builder time.
               </li>
               <li>
-                Supercharges, guardians, crafted defenses, Town Hall weapons, hero equipment and the
-                Builder Base.
+                Supercharges, guardians, crafted defenses, Town Hall weapons and the Builder Base.
               </li>
               <li>Loot: the plan assumes you can afford each upgrade when its turn comes.</li>
             </ul>
@@ -1499,6 +1746,7 @@
       </section>
     </main>
 
+    <dialog id="exclude-dialog" class="ex" aria-label="What to max"></dialog>
     <footer>
       <p>
         This material is unofficial and is not endorsed by Supercell. For more information see

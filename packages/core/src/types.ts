@@ -26,6 +26,13 @@ export interface HelperState {
   cooldownSeconds?: number;
 }
 
+/** One piece of hero equipment and its level, as the export lists it. */
+export interface EquipmentState {
+  /** The export's id; it may be newer than the game data. */
+  dataId: number;
+  level: number;
+}
+
 export interface Village {
   tag: string;
   exportedAt: number;
@@ -34,4 +41,6 @@ export interface Village {
   instances: Instance[];
   walls: WallCount[];
   helpers: HelperState[];
+  /** Hero equipment levels; planning ignores them, the equipment page reads them. */
+  equipment: EquipmentState[];
 }

@@ -13,6 +13,7 @@ import {
   remainingWork,
   searchWithBoosts,
   type EventWindow,
+  type Excluded,
   type GemSettings,
   type ImportReport,
   type ItemRules,
@@ -41,6 +42,8 @@ export interface PlanSettings {
   enabled: string[] | null;
   rules: ItemRules;
   gems: GemSettings;
+  /** Entity ids the player does not want maxed. Missing in settings saved before it. */
+  exclude?: number[];
 }
 
 export interface PlanInput {
@@ -78,6 +81,8 @@ export type PlanOutput =
       hasGems: boolean;
       /** Gems to finish every upgrade left right now, one by one, at today's times. */
       gemsToFinishAll: number;
+      /** What the player left out, and what of it other work still needs. */
+      excluded: Excluded[];
       hash: string;
       runs: number;
       stoppedEarly: boolean;
@@ -97,7 +102,7 @@ export function planVillage(ctx: Context, input: PlanInput): PlanOutput {
   if (!parsed.ok) return { ok: false, message: parsed.error.message };
   const { village, report } = parsed;
   const target = Math.min(gd.maxTownHall, Math.max(village.townHall, s.target ?? village.townHall));
-  const work = remainingWork(village, gd, { targetTownHall: target });
+  const work = remainingWork(village, gd, { targetTownHall: target, exclude: s.exclude ?? [] });
   const from = village.exportedAt;
   let calendar: OnlineCalendar | undefined;
   if (s.offline.on) {
@@ -168,6 +173,7 @@ export function planVillage(ctx: Context, input: PlanInput): PlanOutput {
     totals: work.totals,
     lowerBound: work.lowerBound,
     notes: work.notes,
+    excluded: work.excluded,
     unplannable: work.unplannable.length,
     progress: progress(village, gd, work),
     plan,

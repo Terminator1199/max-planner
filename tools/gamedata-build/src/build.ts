@@ -3,7 +3,8 @@
 import { writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { validateGameData } from "@max-planner/gamedata";
+import { validateEquipment, validateGameData } from "@max-planner/gamedata";
+import { normaliseEquipment, type CkEquipment } from "./equipment.ts";
 import { fetchSource } from "./fetch.ts";
 import { normalise } from "./normalise.ts";
 import { SOURCE } from "./source.ts";
@@ -46,3 +47,32 @@ console.log(
   `gamedata.json: ${file.entities.length} entities, ${file.townHalls.length} halls, ${skipped.length} left out, ${warn} warning${warn === 1 ? "" : "s"}`,
 );
 for (const w of result.warnings) console.log(`  warning ${w.path}: ${w.message}`);
+
+// Hero equipment, from the same snapshot: one piece per line.
+const equipment = normaliseEquipment((ck as Record<string, unknown>).equipment as CkEquipment[], {
+  version: `${SOURCE.date}.${SOURCE.commit.slice(0, 7)}`,
+  sources: {
+    clashking: `${SOURCE.repo}/tree/${SOURCE.commit}/${SOURCE.dir}`,
+    license: `${SOURCE.license}; see packages/gamedata/files/COPYING.gamedata`,
+  },
+});
+const checked = validateEquipment(equipment);
+if (!checked.ok) {
+  console.error(JSON.stringify(checked.errors, null, 2));
+  process.exit(1);
+}
+writeFileSync(
+  join(root, "packages/gamedata/files/equipment.json"),
+  [
+    "{",
+    `  "version": ${JSON.stringify(equipment.version)},`,
+    `  "sources": ${JSON.stringify(equipment.sources)},`,
+    `  "columns": ${JSON.stringify(equipment.columns)},`,
+    `  "equipment": [`,
+    equipment.equipment.map((e) => `    ${JSON.stringify(e)}`).join(",\n"),
+    "  ]",
+    "}",
+    "",
+  ].join("\n"),
+);
+console.log(`equipment.json: ${equipment.equipment.length} pieces of equipment`);

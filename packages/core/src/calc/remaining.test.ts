@@ -243,3 +243,64 @@ test("a merged building waits for its sources and takes the most upgraded ones",
   );
   assert.equal(cannons.size, 3);
 });
+
+// --- Leaving things out ---------------------------------------------------------------------
+
+test("left out: an excluded building keeps only the level a Town Hall gate needs", () => {
+  const full = remainingWork(fixtureVillage(), gd, { targetTownHall: 3 });
+  const work = remainingWork(fixtureVillage(), gd, {
+    targetTownHall: 3,
+    exclude: [IDS.archerTower],
+  });
+  const archer = work.steps.filter((s) => s.entityId === IDS.archerTower).map((s) => s.id);
+  assert.deepEqual(archer, [stepId(IDS.archerTower, 0, 2)], "the hall 3 gate needs it");
+  assert.deepEqual(work.excluded, [{ entityId: IDS.archerTower, dropped: 4, kept: 1, keptTo: 2 }]);
+  assert.equal(work.steps.length, full.steps.length - 4);
+  assert.match(work.notes.join(" "), /Archer Tower to level 2/);
+  // The hall still waits on the kept level.
+  assert.ok(
+    byId(work.steps)
+      .get(stepId(IDS.townHall, 0, 3))
+      ?.after.includes(archer[0]!),
+  );
+});
+
+test("left out: the Laboratory still reaches the level research needs", () => {
+  const work = remainingWork(fixtureVillage(), gd, {
+    targetTownHall: 3,
+    exclude: [IDS.laboratory],
+  });
+  const steps = byId(work.steps);
+  assert.ok(steps.has(stepId(IDS.laboratory, 0, 2)));
+  assert.ok(steps.get(stepId(IDS.barbarian, 0, 3))?.after.includes(stepId(IDS.laboratory, 0, 2)));
+  assert.deepEqual(work.excluded, [{ entityId: IDS.laboratory, dropped: 0, kept: 1, keptTo: 2 }]);
+});
+
+test("left out: running upgrades stay, other levels go, and walls drop from the totals", () => {
+  const work = remainingWork(fixtureVillage(), gd, {
+    targetTownHall: 3,
+    exclude: [IDS.cannon, IDS.wall],
+  });
+  const cannon = work.steps.filter((s) => s.entityId === IDS.cannon);
+  assert.deepEqual(
+    cannon.map((s) => [s.id, s.inProgress]),
+    [[stepId(IDS.cannon, 0, 3), true]],
+  );
+  assert.equal(work.totals.walls.upgrades, 0);
+  assert.deepEqual(
+    work.excluded.find((e) => e.entityId === IDS.cannon),
+    { entityId: IDS.cannon, dropped: 2, kept: 0 },
+  );
+});
+
+test("left out: nothing, or only the Town Hall, changes nothing", () => {
+  const full = remainingWork(fixtureVillage(), gd, { targetTownHall: 3 });
+  for (const exclude of [[], [IDS.townHall]]) {
+    const work = remainingWork(fixtureVillage(), gd, { targetTownHall: 3, exclude });
+    assert.deepEqual(
+      work.steps.map((s) => s.id),
+      full.steps.map((s) => s.id),
+    );
+    assert.deepEqual(work.excluded, []);
+  }
+});

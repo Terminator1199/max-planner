@@ -8,7 +8,7 @@ export const SOURCE = {
   date: "2026-11-16",
   dir: "assets/static_data",
   license: "GPL-3.0",
-  files: ["buildings", "traps", "troops", "spells", "heroes", "pets"] as const,
+  files: ["buildings", "traps", "troops", "spells", "heroes", "pets", "equipment"] as const,
 };
 
 export type SourceFile = (typeof SOURCE.files)[number];
